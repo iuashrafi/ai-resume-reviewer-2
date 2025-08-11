@@ -17,8 +17,7 @@ const nextConfig: NextConfig = {
       crypto: false,
     } as any;
 
-    // Some pdfjs builds try to import node worker entries; ensure not bundled
-    (config.resolve.alias as any)["pdfjs-dist/build/pdf.worker"] = false;
+    // Note: Do not alias pdfjs worker to false; we need it for pdf-highlighter
     return config;
   },
 };

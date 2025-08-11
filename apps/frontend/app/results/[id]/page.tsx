@@ -19,6 +19,11 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { ResultsDisplay } from "@/components/results-display";
+import dynamic from "next/dynamic";
+const PdfHighlighterClient = dynamic(
+  () => import("@/components/pdf-highlighter-client"),
+  { ssr: false }
+);
 
 export default function AnalysisResultPage() {
   const params = useParams();
@@ -86,6 +91,19 @@ export default function AnalysisResultPage() {
       </div>
     );
   }
-  if (analysis) return <ResultsDisplay analysis={analysis} />;
+  // if (analysis) return <ResultsDisplay analysis={analysis} />;
+
+  if (analysis)
+    return (
+      <>
+        <ResultsDisplay analysis={analysis} />
+        {/* Temporary test viewer below main results */}
+        <div className="max-w-5xl mx-auto px-4 my-8">
+          <PdfHighlighterClient
+            fileUrl={`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/resume/analyses/${analysis.id}/pdf`}
+          />
+        </div>
+      </>
+    );
   else return <div>Analysis is not available</div>;
 }

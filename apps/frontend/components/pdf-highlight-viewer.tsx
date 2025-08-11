@@ -35,17 +35,26 @@ export function PdfHighlightViewer({
 
   const token = Cookies.get(CookieNames.jwtToken);
 
-  const { matcher, colorMap } = useMemo(() => {
+  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+  const { matcher, colorMap, normalizedMap } = useMemo(() => {
     const map = new Map<string, HighlightedText["type"]>();
+    const nmap = new Map<string, HighlightedText["type"]>();
     for (const h of highlights || []) {
       if (!h.text) continue;
       map.set(h.text, h.type);
+      nmap.set(normalize(h.text), h.type);
     }
     const phrases = Array.from(map.keys()).sort((a, b) => b.length - a.length);
     const regex = phrases.length
-      ? new RegExp(phrases.map((p) => `(${escapeRegex(p)})`).join("|"), "g")
+      ? new RegExp(
+          phrases
+            .map((p) => `(${escapeRegex(p).replace(/\\s+/g, "\\s+")})`)
+            .join("|"),
+          "giu"
+        )
       : null;
-    return { matcher: regex, colorMap: map };
+    return { matcher: regex, colorMap: map, normalizedMap: nmap };
   }, [highlights]);
 
   const colorForType = (type: HighlightedText["type"]) => {
@@ -63,6 +72,7 @@ export function PdfHighlightViewer({
     if (!matcher || !containerRef.current) return;
 
     const highlightNode = (span: HTMLSpanElement) => {
+      if (span.querySelector("mark")) return;
       const text = span.textContent || "";
       matcher.lastIndex = 0; // reset
       const pieces: string[] = [];
@@ -78,7 +88,10 @@ export function PdfHighlightViewer({
           classes.push("");
         }
         pieces.push(matchText);
-        const type = colorMap.get(matchText) || "neutral";
+        const type =
+          colorMap.get(matchText) ||
+          normalizedMap.get(normalize(matchText)) ||
+          "neutral";
         classes.push(colorForType(type));
         lastIndex = end;
       }
@@ -107,6 +120,32 @@ export function PdfHighlightViewer({
       ".react-pdf__Page__textContent span"
     );
     spans.forEach(highlightNode);
+
+    // Observe future text layer updates and highlight newly added spans
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          if (
+            node.matches &&
+            node.matches(".react-pdf__Page__textContent span")
+          ) {
+            highlightNode(node as HTMLSpanElement);
+          } else {
+            node
+              .querySelectorAll?.(".react-pdf__Page__textContent span")
+              .forEach((el) => highlightNode(el as HTMLSpanElement));
+          }
+        });
+      }
+    });
+
+    observer.observe(containerRef.current, {
+      childList: true,
+      subtree: true,
+    });
+
+    return () => observer.disconnect();
   }, [matcher, colorMap, numPages]);
 
   return (

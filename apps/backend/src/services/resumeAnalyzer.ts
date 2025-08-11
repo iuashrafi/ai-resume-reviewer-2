@@ -77,7 +77,23 @@ Respond with strict JSON in this exact schema:
     });
 
     const result = JSON.parse(response.choices[0]?.message?.content || "{}");
-    return result.highlights || [];
+    const items = Array.isArray(result.highlights) ? result.highlights : [];
+    // Post-process: normalize whitespace in returned text segments for better matching
+    return items
+      .filter(
+        (h: any) => h && typeof h.text === "string" && h.text.trim().length >= 4
+      )
+      .map((h: any) => ({
+        text: (h.text as string).replace(/\s+/g, " ").trim(),
+        type:
+          h.type === "weakness"
+            ? "weakness"
+            : h.type === "strength"
+            ? "strength"
+            : "neutral",
+        section: h.section || undefined,
+        reason: h.reason || undefined,
+      }));
   } catch (error) {
     console.error("Error generating highlighted text:", error);
     return [];
