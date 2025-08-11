@@ -30,38 +30,32 @@ async function generateHighlightedText(
 ): Promise<HighlightedText[]> {
   try {
     const prompt = `
-You are an expert resume reviewer. Analyze the resume text and identify specific sentences or phrases that are either strengths or weaknesses for a ${jobCategory.replace(
+You are an expert resume reviewer. Analyze the resume text for a ${jobCategory.replace(
       "-",
       " "
-    )} role.
+    )} role and identify specific sentences or phrases that are strengths or weaknesses.
+
+CRITICAL INSTRUCTIONS:
+- Return only exact substrings copied verbatim from the resume. Do not paraphrase.
+- Prefer full sentences or self-contained phrases of at least 4 words.
+- If the same substring appears multiple times, choose the most representative one.
+- Classify each as strength, weakness, or neutral and add a brief reason.
+- Limit to 8-15 items.
 
 Resume Text:
 ${resumeText}
 
-Identify key phrases and sentences that are:
-1. STRENGTHS - Strong points that contribute positively to the resume
-2. WEAKNESSES - Areas that need improvement or detract from the resume
-3. NEUTRAL - Important but neutral content
-
-For each identified text segment, provide:
-- The exact text from the resume
-- Whether it's a strength, weakness, or neutral
-- The section it belongs to (education, experience, skills, projects, etc.)
-- A brief reason why it's classified as such
-
-Respond with JSON in this format:
+Respond with strict JSON in this exact schema:
 {
   "highlights": [
     {
       "text": "exact text from resume",
-      "type": "strength|weakness|neutral",
-      "section": "education|experience|skills|projects|other",
+      "type": "strength" | "weakness" | "neutral",
+      "section": "education" | "experience" | "skills" | "projects" | "other",
       "reason": "brief explanation"
     }
   ]
 }
-
-Focus on identifying 10-15 key text segments that best represent the resume's strengths and weaknesses.
 `;
 
     const response = await openai.chat.completions.create({
@@ -70,7 +64,7 @@ Focus on identifying 10-15 key text segments that best represent the resume's st
         {
           role: "system",
           content:
-            "You are an expert resume reviewer. Identify specific text segments that represent strengths and weaknesses.",
+            "You are an expert resume reviewer. Identify exact resume substrings for strengths and weaknesses and return strict JSON.",
         },
         {
           role: "user",
@@ -78,7 +72,7 @@ Focus on identifying 10-15 key text segments that best represent the resume's st
         },
       ],
       response_format: { type: "json_object" },
-      temperature: 0.3,
+      temperature: 0.2,
       max_tokens: 1500,
     });
 
@@ -236,18 +230,15 @@ export async function analyzeResumeWithAI(
   jobCategory: JobCategory
 ): Promise<ResumeAnalysisResult> {
   try {
-    const [
-      analysisResult,
-      //  highlightedText
-    ] = await Promise.all([
+    const [analysisResult, highlightedText] = await Promise.all([
       generateMainAnalysis(resumeText, jobCategory),
-      // generateHighlightedText(resumeText, jobCategory),
+      generateHighlightedText(resumeText, jobCategory),
     ]);
 
     return {
       ...analysisResult,
       originalText: resumeText,
-      // highlightedText,
+      highlightedText,
     };
   } catch (error) {
     console.error("OpenAI API error:", error);

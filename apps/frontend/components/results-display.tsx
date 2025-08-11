@@ -23,6 +23,11 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { ResumeAnalysis } from "@/lib/api";
+import dynamic from "next/dynamic";
+const PdfHighlightViewer = dynamic(
+  () => import("./pdf-highlight-viewer").then((m) => m.PdfHighlightViewer),
+  { ssr: false }
+);
 
 interface ResultsDisplayProps {
   analysis: ResumeAnalysis;
@@ -295,14 +300,22 @@ export function ResultsDisplay({
 
           {/* Highlighted Resume */}
           <div className="xl:col-span-5">
-            {analysis.originalText && analysis.highlightedText ? (
-              <>
-                highlighted part here
-                {/* <HighlightedResume
-                  originalText={analysis.originalText}
-                  highlightedText={analysis.highlightedText}
-                /> */}
-              </>
+            {analysis.id &&
+            analysis.highlightedText &&
+            analysis.highlightedText.length ? (
+              <Card className="p-4">
+                <h3 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
+                  <Eye className="text-primary w-5 h-5 mr-2" />
+                  Resume with Highlights
+                </h3>
+                <PdfHighlightViewer
+                  fileUrl={`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/resume/analyses/${analysis.id}/pdf`}
+                  highlights={analysis.highlightedText}
+                />
+                <div className="mt-3 text-xs text-gray-500">
+                  Green = strengths, Red = weaknesses, Yellow = neutral
+                </div>
+              </Card>
             ) : (
               <Card className="h-full">
                 <div className="p-6 flex items-center justify-center h-64">

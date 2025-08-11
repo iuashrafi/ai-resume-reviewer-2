@@ -132,6 +132,8 @@ export default function HomePage() {
               size="lg"
               title="Analyze My Resume"
               className="px-12 py-5 text-base rounded-lg"
+              onClick={startResumeAnalysis}
+              disabled={!isValid}
             />
           </div>
         </Card>

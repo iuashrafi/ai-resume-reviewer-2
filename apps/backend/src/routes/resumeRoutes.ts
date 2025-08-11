@@ -6,6 +6,7 @@ import {
   getAnalysisById,
   getAnalysisStats,
   uploadAndAnalyze,
+  getAnalysisPdf,
 } from "../controllers/resumeController.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
@@ -30,6 +31,7 @@ router.use(authMiddleware);
 
 router.post("/upload", upload.single("resume"), uploadAndAnalyze);
 router.get("/analyses/:id", getAnalysisById);
+router.get("/analyses/:id/pdf", getAnalysisPdf);
 router.get("/analyses", getAllResumeAnalyses);
 router.get("/analyses/stats", getAnalysisStats);
 // router.get("/analyses/search", ResumeController.searchAnalyses);

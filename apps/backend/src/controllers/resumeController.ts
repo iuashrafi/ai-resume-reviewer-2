@@ -5,6 +5,8 @@ import { eq, desc } from "drizzle-orm";
 import { analyzeResume } from "../services/resumeAnalyzer.js";
 import { z } from "zod";
 import { AuthenticatedRequest } from "../types/auth.types.js";
+import fs from "fs";
+import path from "path";
 
 export const uploadAndAnalyze = async (
   req: AuthenticatedRequest,
@@ -46,9 +48,17 @@ export const uploadAndAnalyze = async (
         suggestedFixes: analysisResult.suggestedFixes,
         atsScore: analysisResult.atsScore,
         originalText: analysisResult.originalText,
-        highlightedText: {},
+        highlightedText: analysisResult.highlightedText || [],
       })
       .returning();
+
+    // Persist uploaded PDF to disk, named by analysis id
+    if (storedAnalysis?.id) {
+      const uploadsRoot = path.resolve(process.cwd(), "uploads", "resumes");
+      await fs.promises.mkdir(uploadsRoot, { recursive: true });
+      const pdfPath = path.join(uploadsRoot, `${storedAnalysis.id}.pdf`);
+      await fs.promises.writeFile(pdfPath, req.file.buffer);
+    }
 
     res.status(201).json({
       success: true,
@@ -101,6 +111,56 @@ export const getAnalysisById = async (
       message:
         error instanceof Error ? error.message : "Failed to retrieve analysis",
     });
+  }
+};
+
+export const getAnalysisPdf = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const id = req.params.id ? parseInt(req.params.id) : null;
+    if (!id) {
+      res.status(400).json({ message: "Invalid analysis ID" });
+      return;
+    }
+
+    const [analysis] = await db
+      .select()
+      .from(resumeAnalyses)
+      .where(eq(resumeAnalyses.id, id));
+
+    if (!analysis) {
+      res.status(404).json({ message: "Analysis not found" });
+      return;
+    }
+
+    const userId = req.user?.userId;
+    if (analysis.userId !== userId) {
+      res.status(403).json({ message: "Access denied" });
+      return;
+    }
+
+    const pdfPath = path.resolve(
+      process.cwd(),
+      "uploads",
+      "resumes",
+      `${id}.pdf`
+    );
+    try {
+      await fs.promises.access(pdfPath, fs.constants.R_OK);
+    } catch {
+      res.status(404).json({ message: "PDF not found" });
+      return;
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename=resume-${id}.pdf`);
+    const stream = fs.createReadStream(pdfPath);
+    stream.pipe(res);
+  } catch (error) {
+    console.error("Get analysis PDF error:", error);
+    res.status(500).json({ message: "Failed to retrieve resume PDF" });
   }
 };
 

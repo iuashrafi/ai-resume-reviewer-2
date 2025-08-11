@@ -3,7 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function AIButton({ title, className, ...props }: any) {
+export function AIButton({
+  title,
+  className,
+  onClick,
+  disabled,
+  ...props
+}: any) {
   return (
     <Button
       className={cn(
@@ -13,6 +19,8 @@ export function AIButton({ title, className, ...props }: any) {
         className
       )}
       {...props}
+      onClick={onClick}
+      disabled={disabled}
     >
       <Sparkles className="mr-2 h-5 w-5 text-white animate-pulse" />
       {title}
