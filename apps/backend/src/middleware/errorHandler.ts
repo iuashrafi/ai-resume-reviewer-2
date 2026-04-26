@@ -12,8 +12,8 @@ export const errorHandler = (
   err: ApiError,
   req: Request,
   res: Response,
-  next: NextFunction
-) => {
+  next: NextFunction,
+): void => {
   let statusCode = err.statusCode || err.status || 500;
   let message = err.message || "Internal Server Error";
 
@@ -21,13 +21,14 @@ export const errorHandler = (
   if (err instanceof ZodError) {
     statusCode = 400;
     message = "Validation Error";
-    return res.status(statusCode).json({
+    res.status(statusCode).json({
       message,
       errors: err.errors.map((e) => ({
         field: e.path.join("."),
         message: e.message,
       })),
     });
+    return;
   }
 
   // Multer errors
@@ -68,7 +69,7 @@ export const errorHandler = (
   });
 };
 
-export const notFound = (req: Request, res: Response) => {
+export const notFound = (req: Request, res: Response): void => {
   res.status(404).json({
     message: `Route ${req.originalUrl} not found`,
   });

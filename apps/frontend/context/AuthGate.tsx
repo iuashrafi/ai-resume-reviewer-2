@@ -15,7 +15,9 @@ export const AuthGate = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     if (loadingUser) return;
 
-    const publicRoutes = ["/login"];
+    setAllowedToRender(false);
+
+    const publicRoutes = ["/login", "/signup"];
     const isPublicRoute = publicRoutes.includes(pathname);
 
     if (!isAuthenticated && !isPublicRoute) {
@@ -29,7 +31,7 @@ export const AuthGate = ({ children }: { children: React.ReactNode }) => {
     }
 
     setAllowedToRender(true);
-  }, [isAuthenticated, loadingUser, pathname]);
+  }, [isAuthenticated, loadingUser, pathname, router]);
 
   if (loadingUser || !allowedToRender) {
     return <PreLoader />;

@@ -17,7 +17,6 @@ import {
   LogOut,
   Loader2,
   ArrowRight,
-  Badge,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import toast from "react-hot-toast";
@@ -25,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthContext } from "@/context/AuthProvider";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@radix-ui/react-progress";
+import { Badge } from "@/components/ui/badge";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -122,7 +122,10 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex gap-3">
-            <Button onClick={() => {}} className="flex items-center gap-2">
+            <Button
+              onClick={() => router.push("/")}
+              className="flex items-center gap-2"
+            >
               <Plus className="h-4 w-4" />
               New Analysis
             </Button>
@@ -164,8 +167,8 @@ export default function DashboardPage() {
                       analyses.reduce(
                         (sum: number, analysis: ResumeAnalysis) =>
                           sum + analysis.overallScore,
-                        0
-                      ) / analyses.length
+                        0,
+                      ) / analyses.length,
                     )}
                     %
                   </p>
@@ -209,7 +212,10 @@ export default function DashboardPage() {
                 Upload your first resume to get started with AI-powered
                 analysis.
               </p>
-              <Button onClick={() => {}} className="flex items-center gap-2">
+              <Button
+                onClick={() => router.push("/")}
+                className="flex items-center gap-2"
+              >
                 <Plus className="h-4 w-4" />
                 Upload Resume
               </Button>
@@ -253,7 +259,7 @@ export default function DashboardPage() {
                           />
                           <span
                             className={`text-sm font-semibold px-2 py-1 rounded ${getScoreColor(
-                              analysis.overallScore
+                              analysis.overallScore,
                             )}`}
                           >
                             {analysis.overallScore}%

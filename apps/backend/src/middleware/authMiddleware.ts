@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 export const authMiddleware = async (
   req: AuthenticatedRequest,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const authHeader = req.headers["authorization"];
@@ -45,6 +45,11 @@ export const authMiddleware = async (
     next();
   } catch (err) {
     console.error("[AuthMiddleware] Error:", err);
+    if (err instanceof jwt.JsonWebTokenError) {
+      res.status(401).json({ message: "Invalid or expired token" });
+      return;
+    }
+
     res.status(500).json({ message: "Internal server error" });
   }
 };

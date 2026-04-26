@@ -1,7 +1,7 @@
 // src/controllers/resumeController.ts
-import { Response } from "express";
+import { Request, Response } from "express";
 import { db, resumeAnalyses, jobCategorySchema } from "../db/index.js";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { analyzeResume } from "../services/resumeAnalyzer.js";
 import { z } from "zod";
 import { AuthenticatedRequest } from "../types/auth.types.js";
@@ -9,28 +9,50 @@ import fs from "fs";
 import path from "path";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 
-function groupItemsIntoLines(items: any) {
-  const linesMap = new Map();
+type PdfTextItem = {
+  str: string;
+  transform: number[];
+  width: number;
+  height: number;
+};
 
-  items.forEach((item) => {
-    const y = Math.round(item.transform[5]); // y-coordinate (rounded to avoid floating point errors)
+type ExtractedLine = {
+  text: string;
+  y: number;
+  x: number;
+  width: number;
+  height: number;
+};
+
+function groupItemsIntoLines(items: PdfTextItem[]): ExtractedLine[] {
+  const linesMap = new Map<number, PdfTextItem[]>();
+
+  items.forEach((item: PdfTextItem) => {
+    const y = Math.round(item.transform[5] ?? 0); // y-coordinate (rounded to avoid floating point errors)
     if (!linesMap.has(y)) {
       linesMap.set(y, []);
     }
-    linesMap.get(y).push(item);
+    linesMap.get(y)?.push(item);
   });
 
-  const lines = [];
+  const lines: ExtractedLine[] = [];
 
   for (const [y, lineItems] of linesMap) {
     // sort by x-coordinate
-    lineItems.sort((a, b) => a.transform[4] - b.transform[4]);
+    lineItems.sort(
+      (a: PdfTextItem, b: PdfTextItem) =>
+        (a.transform[4] ?? 0) - (b.transform[4] ?? 0),
+    );
 
     // merge into one string
-    const text = lineItems.map((i) => i.str).join(" ");
-    const minX = Math.min(...lineItems.map((i) => i.transform[4]));
-    const maxX = Math.max(...lineItems.map((i) => i.transform[4] + i.width));
-    const height = Math.max(...lineItems.map((i) => i.height));
+    const text = lineItems.map((i: PdfTextItem) => i.str).join(" ");
+    const minX = Math.min(
+      ...lineItems.map((i: PdfTextItem) => i.transform[4] ?? 0),
+    );
+    const maxX = Math.max(
+      ...lineItems.map((i: PdfTextItem) => (i.transform[4] ?? 0) + i.width),
+    );
+    const height = Math.max(...lineItems.map((i: PdfTextItem) => i.height));
 
     lines.push({
       text,
@@ -47,13 +69,15 @@ function groupItemsIntoLines(items: any) {
   return lines;
 }
 
-export const textExtraction = async (req, res) => {
+export const textExtraction = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const file = req.file;
     if (!file) {
-      return res
-        .status(400)
-        .json({ success: false, message: "No file uploaded." });
+      res.status(400).json({ success: false, message: "No file uploaded." });
+      return;
     }
 
     const pdfData = new Uint8Array(file.buffer);
@@ -66,7 +90,28 @@ export const textExtraction = async (req, res) => {
       const page = await pdfDoc.getPage(pageNum);
       const textContent = await page.getTextContent();
 
-      const lines = groupItemsIntoLines(textContent.items).map((line) => ({
+      const textItems = textContent.items.flatMap((item): PdfTextItem[] => {
+        const candidate = item as Partial<PdfTextItem>;
+        if (
+          typeof candidate.str === "string" &&
+          Array.isArray(candidate.transform) &&
+          typeof candidate.width === "number" &&
+          typeof candidate.height === "number"
+        ) {
+          return [
+            {
+              str: candidate.str,
+              transform: candidate.transform,
+              width: candidate.width,
+              height: candidate.height,
+            },
+          ];
+        }
+
+        return [];
+      });
+
+      const lines = groupItemsIntoLines(textItems).map((line) => ({
         ...line,
         page: pageNum,
       }));
@@ -161,10 +206,9 @@ export const textExtraction = async (req, res) => {
 
 export const uploadAndAnalyze = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) => {
   try {
-    const file = req.file;
     const { jobCategory } = req.body;
     const userId = req.user?.userId;
 
@@ -181,7 +225,7 @@ export const uploadAndAnalyze = async (
 
     const analysisResult = await analyzeResume(
       req.file.buffer,
-      validatedCategory
+      validatedCategory,
     );
 
     console.log("analysis result = ", analysisResult);
@@ -203,18 +247,21 @@ export const uploadAndAnalyze = async (
       })
       .returning();
 
-    // Persist uploaded PDF to disk, named by analysis id
-    if (storedAnalysis?.id) {
-      const uploadsRoot = path.resolve(process.cwd(), "uploads", "resumes");
-      await fs.promises.mkdir(uploadsRoot, { recursive: true });
-      const pdfPath = path.join(uploadsRoot, `${storedAnalysis.id}.pdf`);
-      await fs.promises.writeFile(pdfPath, req.file.buffer);
+    if (!storedAnalysis) {
+      res.status(500).json({ message: "Failed to store analysis" });
+      return;
     }
+
+    // Persist uploaded PDF to disk, named by analysis id
+    const uploadsRoot = path.resolve(process.cwd(), "uploads", "resumes");
+    await fs.promises.mkdir(uploadsRoot, { recursive: true });
+    const pdfPath = path.join(uploadsRoot, `${storedAnalysis.id}.pdf`);
+    await fs.promises.writeFile(pdfPath, req.file.buffer);
 
     res.status(201).json({
       success: true,
       message: "Successfully analyzed resume",
-      id: storedAnalysis?.id,
+      ...storedAnalysis,
       ...analysisResult,
     });
   } catch (error) {
@@ -227,9 +274,57 @@ export const uploadAndAnalyze = async (
   }
 };
 
+export const deleteAnalysis = async (
+  req: AuthenticatedRequest,
+  res: Response,
+) => {
+  try {
+    const id = req.params.id ? parseInt(req.params.id) : null;
+    const userId = req.user?.userId;
+
+    if (!id) {
+      res.status(400).json({ message: "Invalid analysis ID" });
+      return;
+    }
+
+    if (!userId) {
+      res.status(401).json({ message: "User not authenticated" });
+      return;
+    }
+
+    const [deletedAnalysis] = await db
+      .delete(resumeAnalyses)
+      .where(and(eq(resumeAnalyses.id, id), eq(resumeAnalyses.userId, userId)))
+      .returning({ id: resumeAnalyses.id });
+
+    if (!deletedAnalysis) {
+      res.status(404).json({ message: "Analysis not found" });
+      return;
+    }
+
+    const pdfPath = path.resolve(
+      process.cwd(),
+      "uploads",
+      "resumes",
+      `${id}.pdf`,
+    );
+
+    await fs.promises.unlink(pdfPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") {
+        console.error("Failed to delete analysis PDF:", error);
+      }
+    });
+
+    res.status(204).send();
+  } catch (error) {
+    console.error("Delete analysis error:", error);
+    res.status(500).json({ message: "Failed to delete analysis" });
+  }
+};
+
 export const getAnalysisById = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) => {
   try {
     const id = req.params.id ? parseInt(req.params.id) : null;
@@ -267,7 +362,7 @@ export const getAnalysisById = async (
 
 export const getAnalysisPdf = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) => {
   try {
     const id = req.params.id ? parseInt(req.params.id) : null;
@@ -296,7 +391,7 @@ export const getAnalysisPdf = async (
       process.cwd(),
       "uploads",
       "resumes",
-      `${id}.pdf`
+      `${id}.pdf`,
     );
     try {
       await fs.promises.access(pdfPath, fs.constants.R_OK);
@@ -317,7 +412,7 @@ export const getAnalysisPdf = async (
 
 export const getAllResumeAnalyses = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) => {
   try {
     const userId = req.user?.userId;
@@ -342,7 +437,7 @@ export const getAllResumeAnalyses = async (
 
 export const getAnalysisStats = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) => {
   try {
     const userId = req.user?.userId;
@@ -380,15 +475,18 @@ export const getAnalysisStats = async (
     const totalAnalyses = analyses.length;
     const averageScore = Math.round(
       analyses.reduce((sum, analysis) => sum + analysis.overallScore, 0) /
-        totalAnalyses
+        totalAnalyses,
     );
     const lastAnalysis = analyses[0]?.createdAt || null;
 
     // Find most common job category
-    const jobCategoryCounts = analyses.reduce((acc, analysis) => {
-      acc[analysis.jobCategory] = (acc[analysis.jobCategory] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
+    const jobCategoryCounts = analyses.reduce(
+      (acc, analysis) => {
+        acc[analysis.jobCategory] = (acc[analysis.jobCategory] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
 
     const topJobCategory =
       Object.entries(jobCategoryCounts).sort(([, a], [, b]) => b - a)[0]?.[0] ||

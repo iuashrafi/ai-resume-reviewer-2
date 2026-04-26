@@ -33,18 +33,18 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider>
-          {/* <AuthGate> */}
-          <AnalysisProvider>
-            <Toaster
-              position="bottom-right"
-              toastOptions={{
-                duration: 3000,
-              }}
-            />
-            <Header />
-            {children}
-          </AnalysisProvider>
-          {/* </AuthGate> */}
+          <AuthGate>
+            <AnalysisProvider>
+              <Toaster
+                position="bottom-right"
+                toastOptions={{
+                  duration: 3000,
+                }}
+              />
+              <Header />
+              {children}
+            </AnalysisProvider>
+          </AuthGate>
         </AuthProvider>
       </body>
     </html>

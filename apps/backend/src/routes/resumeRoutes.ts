@@ -7,7 +7,7 @@ import {
   getAnalysisStats,
   uploadAndAnalyze,
   getAnalysisPdf,
-  textExtraction,
+  deleteAnalysis,
 } from "../controllers/resumeController.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
@@ -28,18 +28,17 @@ const upload = multer({
   },
 });
 
-// router.use(authMiddleware);
+router.use(authMiddleware);
 
-router.post("/upload", upload.single("resume"), textExtraction);
-// router.post("/upload", upload.single("resume"), uploadAndAnalyze);
-router.get("/analyses/:id", getAnalysisById);
-router.get("/analyses/:id/pdf", getAnalysisPdf);
-router.get("/analyses", getAllResumeAnalyses);
 router.get("/analyses/stats", getAnalysisStats);
+router.get("/analyses", getAllResumeAnalyses);
+router.post("/upload", upload.single("resume"), uploadAndAnalyze);
+router.get("/analyses/:id/pdf", getAnalysisPdf);
+router.get("/analyses/:id", getAnalysisById);
+router.delete("/analyses/:id", deleteAnalysis);
 // router.get("/analyses/search", ResumeController.searchAnalyses);
 // router.get("/analyses/stats", ResumeController.getAnalysisStats);
 // router.put("/analyses/:id", ResumeController.updateAnalysis);
-// router.delete("/analyses/:id", ResumeController.deleteAnalysis);
 // router.get("/job-categories", ResumeController.getJobCategories);
 
 export default router;
