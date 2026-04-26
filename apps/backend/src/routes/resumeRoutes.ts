@@ -7,6 +7,7 @@ import {
   getAnalysisStats,
   uploadAndAnalyze,
   getAnalysisPdf,
+  textExtraction,
 } from "../controllers/resumeController.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
 
@@ -27,9 +28,10 @@ const upload = multer({
   },
 });
 
-router.use(authMiddleware);
+// router.use(authMiddleware);
 
-router.post("/upload", upload.single("resume"), uploadAndAnalyze);
+router.post("/upload", upload.single("resume"), textExtraction);
+// router.post("/upload", upload.single("resume"), uploadAndAnalyze);
 router.get("/analyses/:id", getAnalysisById);
 router.get("/analyses/:id/pdf", getAnalysisPdf);
 router.get("/analyses", getAllResumeAnalyses);
